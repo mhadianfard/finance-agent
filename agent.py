@@ -6,8 +6,13 @@ from typing import Any
 from transactions import TRANSACTIONS
 from anthropic.types import Message
 
+SHOW_RAW_RESPONSES=True
+SHOW_STOP_REASONS=True
+
+MAX_CALLS = 2
 MODEL = "claude-sonnet-5-6"
 MAX_TOKENS = 4096
+EFFORT = "low"
 TOOLS = [
     {
         "name": "get_transaction",
@@ -24,74 +29,73 @@ console = Console()
 
 
 def main() -> None:
-    ask("What can you help me with?")
-    # ask("What was charge T-999 for?")  # missing transaction
+    # ask("What can you help me with?")     # no tool call
+    # ask("What was charge T-999 for?")     # missing transaction
+    # ask("What was charge T-103 for?")     # happy path (1 transaction)
+    # ask("Were T-103 and T-104 related?")    # edge-case #1: 2 transaction lookups
+    ask("Look up T-103. After you've read it, look up T-104. Are they related?") #edge-case #2: 2 transaction lookups over more calls
 
 
 def ask(question: str) -> str:
     """ask the model a question"""
+    calls_count = 0
     messages = []
     messages.append({"role": "user", "content": question})
 
-    # Initial model call
-    response = _call_model(messages)
-    _print_model_response(response, call_label="#1")
-    messages.append({"role": "assistant", "content": response.content})
-    # Handel initial stop_reason
-    match response.stop_reason:
-        case "tool_use":
-            tool_results = []
-            for block in response.content:
-                if block.type == "tool_use":
-                    match block.name:
-                        case "get_transaction":
-                            tool_result_content = get_transaction(block.input.get("transaction_id"))
-                        case _:
-                            tool_result_content = {
-                                "error": f"Unknown tool: {block.name}"
-                            }
-                    tool_results.append({
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": json.dumps(tool_result_content),
-                    })
+    for call_number in range(1, MAX_CALLS):
+        
+        # Model call
+        response = client.messages.create(
+            model=MODEL,
+            max_tokens=MAX_TOKENS,
+            tools=TOOLS,
+            messages=messages,
+            output_config={"effort": EFFORT}
+        )
+        
+        _print_model_response(response, call_label=f"#{call_number}")
+        messages.append({"role": "assistant", "content": response.content})
 
-            messages.append({"role": "user", "content": tool_results})
+        # Handle stop_reason
+        match response.stop_reason:
+            case "tool_use":
+                tool_results = []
+                for block in response.content:
+                    if block.type == "tool_use":
+                        match block.name:
+                            case "get_transaction":
+                                tool_result_content = get_transaction(block.input.get("transaction_id"))
+                            case _:
+                                tool_result_content = {
+                                    "error": f"Unknown tool: {block.name}"
+                                }
+                        tool_results.append({
+                            "type": "tool_result",
+                            "tool_use_id": block.id,
+                            "content": json.dumps(tool_result_content),
+                        })
 
-            # Tool response call
-            response = _call_model(messages)
-            _print_model_response(response, call_label="#2")
-            messages.append({"role": "assistant", "content": response.content})
+                messages.append({"role": "user", "content": tool_results})
 
-        case "end_turn":
-            # premature end     
-            pass
+            case "end_turn":
+                return "".join(block.text for block in response.content if (block.type == "text"))
 
-        case _:
-            raise RuntimeError(f"Unimplemented stop_reason: {response.stop_reason}")
-
-    return "".join(block.text for block in response.content if (block.type == "text"))
-
-
-def _call_model(messages: list[dict[str, Any]], effort: str = "low") -> Message:
-    """call the model with standard parameters"""
-    response = client.messages.create(
-        model=MODEL,
-        max_tokens=MAX_TOKENS,
-        tools=TOOLS,
-        messages=messages,
-        output_config={"effort": effort}        
-    )
-    return response
+            case _:
+                raise RuntimeError(f"Unimplemented stop_reason: {response.stop_reason}")
+            
+    raise RuntimeError(f"Unable to complete the agentic turn in {MAX_CALLS} calls.")
 
 
 def _print_model_response(response: Message, call_label: str = "") -> None:
     """a standard printing of a model's response to Console"""
-    console.print(Markdown(f"**Call {call_label}, Raw Response:**"))
-    console.print_json(response.to_json())
+    if SHOW_RAW_RESPONSES:
+        console.print(Markdown(f"**Call {call_label}, Raw Response:**"))
+        console.print_json(response.to_json())
 
-    console.print(Markdown(f"**Call {call_label}, Stop Reason:**"))
-    console.print(f"\t{response.stop_reason}\n")
+    if SHOW_STOP_REASONS:
+        console.print(Markdown(f"**Call {call_label}, Stop Reason:**"))
+        console.print(f"\t{response.stop_reason}\n")
+    
     for block in response.content:
         if block.type == "text":
             console.print(Markdown(f"**Call {call_label}, Text Response:**"))
