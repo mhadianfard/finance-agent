@@ -9,7 +9,7 @@ from anthropic.types import Message
 SHOW_RAW_RESPONSES=True
 SHOW_STOP_REASONS=True
 
-MAX_CALLS = 2
+MAX_CALLS = 10
 MODEL = "claude-sonnet-5-6"
 MAX_TOKENS = 4096
 EFFORT = "low"
@@ -37,12 +37,16 @@ def main() -> None:
 
 
 def ask(question: str) -> str:
-    """ask the model a question"""
-    calls_count = 0
+    """Ask the model a question and return its final answer.
+
+    Raises:
+        RuntimeError: If the model doesn't finish within MAX_CALLS calls,
+            or stops for a reason we don't handle.
+    """
     messages = []
     messages.append({"role": "user", "content": question})
 
-    for call_number in range(1, MAX_CALLS):
+    for call_number in range(1, MAX_CALLS+1):
         
         # Model call
         response = client.messages.create(
