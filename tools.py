@@ -1,7 +1,17 @@
+import json
+
 from typing import Any
-from datetime import date
+from datetime import date, datetime
+
+from rich.prompt import Prompt
+from rich.console import Console
+from rich.markdown import Markdown
+
+from categories import CATEGORIES
 from transactions import TRANSACTIONS
 from receipts import RECEIPTS
+
+
 
 def get_transaction(transaction_id: str) -> dict[str, Any]:
     """get a transaction by its id"""
@@ -32,3 +42,46 @@ def search_receipts(anchor_date: str, delta_days: int = 3, seller_keywords: list
     ]
     
     return receipts
+
+
+def propose_category(transaction_id: str, category: str, confidence: str, explanation: str) -> dict[str, Any]:
+    """Prompts the user to approve a transaction."""
+    transaction = TRANSACTIONS.get(transaction_id)
+    if transaction is None:
+        return {"status": "error", "error":f"Transaction {transaction_id} not found."}
+    if category not in CATEGORIES:
+        return {"status": "error", "error":f"Unrecognized category: {category}"}
+    if confidence not in ("low", "medium", "high"):
+        return {"status": "error", "error":f"Confidence is not accepted: {confidence}"}
+    
+    console = Console()
+    console.print(Markdown("## Category Proposal"))
+    console.print(Markdown("### Original Transaction:"))
+    console.print_json(json.dumps({"id": transaction_id, **transaction}))
+    console.print(Markdown(f"**Proposed Category:** _{category}_"))
+    console.print(Markdown(f"**Confidence:** _{confidence}_"))
+    console.print(Markdown(f"**Reason:** _{explanation}_"))
+    answer = Prompt.ask("Approve?", choices=["y", "n"], default="n")
+
+    decision = {
+        "type": "transaction_category_proposal",
+        "timestamp": datetime.now().isoformat(),
+        "transaction_id": transaction_id,
+        "category": category,
+        "confidence": confidence,
+        "explanation": explanation
+    }
+    if answer == "y":
+        console.print("Saving...", style="green")
+        response = {"status": "approved"}
+    else:
+        console.print("Rejected!", style="red")
+        rejection_reason = Prompt.ask("Why did you not like that proposal?")
+        response = {"status": "rejected", "rejection_reason":rejection_reason}
+
+    try:
+        with open("decisions.jsonl", "a") as file:
+            file.write(json.dumps(decision|response)+"\n")
+            return response
+    except OSError:
+        return {"status": "error", "error": "Your decision could not be saved. Do not retry. Tell the user."}

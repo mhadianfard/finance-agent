@@ -10,9 +10,12 @@ from anthropic import APIResponse
 from tools import get_transaction
 from tools import find_similar_transactions
 from tools import search_receipts
+from tools import propose_category
+
+from categories import CATEGORIES
 
 DEBUG_MODE=True
-SHOW_RAW_REQUEST=False
+SHOW_RAW_REQUEST=True
 SHOW_RAW_RESPONSES=True
 SHOW_STOP_REASONS=True
 
@@ -66,6 +69,32 @@ TOOLS = {tool["function"].__name__: tool for tool in [
             },
             "required": ["anchor_date"]
         }
+    },
+    {
+        "function": propose_category,
+        "description": "Must be used when proposing a category on a transaction. This tool will prompt the user for approval before the new category is saved. A returned `status` of `approved` means the new category was approved. If the user rejects the proposal, they can specify an optional reason why they did so. Acceptable categories are as follows. " + json.dumps(CATEGORIES),
+        "input_schema": {
+            "type": "object",
+            "properties":{
+                "transaction_id": {"type": "string"},
+                "category": {
+                    "type":"string",
+                    "enum":list(CATEGORIES),
+                    "description": "Newly proposed category from the specified list."
+                },
+                "confidence": {
+                    "type":"string",
+                    "enum": ["low", "medium", "high"]
+                },
+                "explanation":{
+                    "type":"string",
+                    "description":"Explain why you think this transaction should have the specified category."
+                }
+            },
+            "required": ["transaction_id", "category", "confidence", "explanation"],
+            "additionalProperties": False
+        },
+        "strict": True
     }
 ]}
 client = anthropic.Anthropic()
@@ -81,10 +110,10 @@ def main() -> None:
     # ask("Look up T-103. After you've read it, look up T-104. Are they related?") 
                                             #edge-case #2: 2 transaction lookups over more calls
     
-    # ask("What category should T-103 be?")   # happy path - categorize a similar transaction
+    ask("What category should T-103 be?")   # happy path - categorize a similar transaction
     # ask("What category should T-105 be?") # edge-case #2 - categorize a refund transaction
     # console.print_json(json.dumps(search_receipts("2026-11-05", delta_days=3, seller_keywords=["paper"])))
-    ask("What category should T-106 be?")   # edge-case #3 - unknown merchant
+    # ask("What category should T-106 be?")   # edge-case #3 - unknown merchant
 
 def ask(question: str) -> str:
     """Ask the model a question and return its final answer.
@@ -129,6 +158,7 @@ def ask(question: str) -> str:
                                     tool_result_content = TOOLS[block.name]["function"](**block.input)
                             except Exception as error:
                                 tool_result_content = {"error": str(error)}
+                                console.print_exception()
                         else:
                             tool_result_content = {"error": f"Unknown tool: {block.name}"}
 
