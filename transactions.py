@@ -110,4 +110,12 @@ TRANSACTIONS = {
         "category": None,
         "note": None,
     },
+    "T-106": {
+        "date": "2026-11-12",
+        "merchant": "PYMT*KLMR STUDIO 4471",
+        "amount": -42.00,
+        "account": "Credit card",
+        "category": None,
+        "note": None,
+    },
 }
