@@ -1,3 +1,7 @@
+import os
+from io import TextIOWrapper
+from datetime import datetime
+from typing import Any
 import json
 
 import anthropic
@@ -14,7 +18,8 @@ from tools import propose_category
 
 from categories import CATEGORIES
 
-DEBUG_MODE=True
+DEBUG_MODE=False
+SHOW_THIKING=True
 SHOW_RAW_REQUEST=True
 SHOW_RAW_RESPONSES=True
 SHOW_STOP_REASONS=True
@@ -100,22 +105,32 @@ TOOLS = {tool["function"].__name__: tool for tool in [
 client = anthropic.Anthropic()
 console = Console()
 
-
 def main() -> None:
-    # ask("What can you help me with?")     # no tool call
-    # ask("What was charge T-999 for?")     # missing transaction
-    # ask("What was charge T-103 for?")     # happy path - look up 1 transaction
-    # ask("Were T-103 and T-104 related?")  # edge-case #1 - look up 2 transactions at once
+    """Main entry point"""
+    ts = datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
+    os.makedirs("traces", exist_ok=True)
+    with open(f"traces/trace-{ts}.jsonl", "a") as trace_file:
+        try:
+            # ask("What can you help me with?")     # no tool call
+            # ask("What was charge T-999 for?")     # missing transaction
+            # ask("What was charge T-103 for?")     # happy path - look up 1 transaction
+            # ask("Were T-103 and T-104 related?")  # edge-case #1 - look up 2 transactions at once
 
-    # ask("Look up T-103. After you've read it, look up T-104. Are they related?") 
-                                            #edge-case #2: 2 transaction lookups over more calls
-    
-    ask("What category should T-103 be?")   # happy path - categorize a similar transaction
-    # ask("What category should T-105 be?") # edge-case #2 - categorize a refund transaction
-    # console.print_json(json.dumps(search_receipts("2026-11-05", delta_days=3, seller_keywords=["paper"])))
-    # ask("What category should T-106 be?")   # edge-case #3 - unknown merchant
+            # ask("Look up T-103. After you've read it, look up T-104. Are they related?") 
+                                                    #edge-case #2: 2 transaction lookups over more calls
+            
+            ask("What category should T-103 be?", trace_file)   # happy path - categorize a similar transaction
+            # ask("What category should T-105 be?") # edge-case #2 - categorize a refund transaction
+            # console.print_json(json.dumps(search_receipts("2026-11-05", delta_days=3, seller_keywords=["paper"])))
+            # ask("What category should T-106 be?")   # edge-case #3 - unknown merchant
 
-def ask(question: str) -> str:
+        except Exception as e:
+            console.print_exception()
+            _write_jsonl(trace_file, {"exception": str(e)})
+
+
+
+def ask(question: str, trace_file: TextIOWrapper) -> str:
     """Ask the model a question and return its final answer.
 
     Raises:
@@ -123,29 +138,73 @@ def ask(question: str) -> str:
             or stops for a reason we don't handle.
     """
     messages = []
-    messages.append({"role": "user", "content": question})
+    model_settings = {
+        "model": MODEL,
+        "max_tokens": MAX_TOKENS,
+        "system": SYSTEM_PROMPT,
+        "thinking": {"type": "adaptive", "display": "summarized"},
+        "tools": [{k: v for k, v in tool.items() if k not in ["function"]}|{"name": tool_name} for tool_name, tool in TOOLS.items()],
+        "messages": messages,
+        "output_config": {"effort": EFFORT}
+    }
+    _write_jsonl(trace_file, {
+        "model_settings": [{k: v} for k,v in model_settings.items() if k not in ("messages",)]
+    })
 
+    # Enqueue user message
+    messages.append({"role": "user", "content": question})
+    _write_jsonl(trace_file,
+        {
+            "message_prepared": messages[-1] | {
+                "call_number": 1,
+                "timestamp": datetime.now().isoformat()            
+            } 
+        }
+    )
+
+    # Start agentic loop with cap    
     for call_number in range(1, MAX_CALLS+1):
-        
-        # Model call        
-        raw_response = client.messages.with_raw_response.create(
-            model=MODEL,
-            max_tokens=MAX_TOKENS,
-            system=SYSTEM_PROMPT,
-            tools=[{k: v for k, v in tool.items() if k not in ["function"]}|{"name": tool_name} for tool_name, tool in TOOLS.items()],
-            messages=messages,
-            output_config={"effort": EFFORT}
-        )        
+
+        # Model call
+        call_start = datetime.now().isoformat()
+        raw_response = client.messages.with_raw_response.create(**model_settings)
+        call_end = datetime.now().isoformat()
         _print_model_interactions(raw_response, call_label=f"#{call_number}")
         response = raw_response.parse()
         messages.append({"role": "assistant", "content": response.content})
+        _write_jsonl(trace_file, {
+            "model_response":  json.loads(response.to_json()) | {
+                "call_number": call_number,
+                "call_start_timestamp": call_start,
+                "call_end_timestamp": call_end
+            }
+        })
+
+        # Common blocks:
+        for block in response.content:
+            if block.type == "text":
+                 _write_jsonl(trace_file, {
+                    "output_text": {
+                        "call_number": call_number,
+                        "text": block.text
+                    }
+                })
+            if block.type == "thinking":
+                _write_jsonl(trace_file, {
+                    "thinking": {
+                        "call_number": call_number,
+                        "text": block.thinking
+                    }
+                })
+
 
         # Handle stop_reason
         match response.stop_reason:
-            case "tool_use":
+            case "tool_use":                
                 tool_results = []
                 for block in response.content:
                     if block.type == "tool_use":
+                        call_start = datetime.now().isoformat()
                         if TOOLS.get(block.name):
                             try:
                                 missing = [a for a in TOOLS[block.name]["input_schema"]["required"] if a not in block.input.keys()]
@@ -161,17 +220,36 @@ def ask(question: str) -> str:
                                 console.print_exception()
                         else:
                             tool_result_content = {"error": f"Unknown tool: {block.name}"}
+                        call_end = datetime.now().isoformat()
 
                         tool_results.append({
                             "type": "tool_result",
                             "tool_use_id": block.id,
                             "content": json.dumps(tool_result_content),
                         })
+                        _write_jsonl(trace_file, {
+                            "tool_called": {
+                                "call_number": call_number,
+                                "tool_start_timestamp": call_start,
+                                "tool_end_timestamp": call_end,
+                                "tool_use_id": block.id,
+                                "tool_name": block.name,
+                                "tool_input": block.input,
+                                "tool_output": tool_result_content,
+                            }
+                        })
 
                 messages.append({"role": "user", "content": tool_results})
+                _write_jsonl(trace_file, {
+                    "message_prepared": messages[-1] | {
+                        "call_number": call_number + 1,
+                        "timestamp": datetime.now().isoformat(),
+                    }
+                })
 
             case "end_turn":
-                return "".join(block.text for block in response.content if (block.type == "text"))
+                output_text = "".join(block.text for block in response.content if block.type == "text")         
+                return output_text
 
             case _:
                 raise RuntimeError(f"Unimplemented stop_reason: {response.stop_reason}")
@@ -203,6 +281,17 @@ def _print_model_interactions(raw_response: APIResponse[Message], call_label: st
                 console.print(Markdown(f"**Call {call_label}, Text Response:**"))
             console.print(Markdown(block.text))
             console.print()
+        if block.type == "thinking":
+            if DEBUG_MODE and SHOW_THIKING:
+                console.print(Markdown(f"**Call {call_label}, Thinkging:**"))
+                console.print(Markdown(block.thinking), style="bright_black")
+                console.print()
+
+
+def _write_jsonl(file: TextIOWrapper, json_dict: dict[str, Any]) -> None:
+    """Boilerplat that writes to specified file handle in jsonl format"""
+    file.write(json.dumps(json_dict) + "\n")
+    file.flush()
 
 
 if __name__ == "__main__":

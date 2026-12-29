@@ -78,6 +78,7 @@ def propose_category(transaction_id: str, category: str, confidence: str, explan
         console.print("Rejected!", style="red")
         rejection_reason = Prompt.ask("Why did you not like that proposal?")
         response = {"status": "rejected", "rejection_reason":rejection_reason}
+    console.print()
 
     try:
         with open("decisions.jsonl", "a") as file:
