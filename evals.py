@@ -14,7 +14,8 @@ def test_category_proposal(trace_file: TextIOWrapper, transaction_id: str, expec
     seen = {
         "end_turn": False,
         "final_output_text": False,
-        "tool_call": False
+        "proposal_tool_call": False,
+        "lookup_tool_call": False
     }
 
     for line in trace_file:
@@ -23,24 +24,29 @@ def test_category_proposal(trace_file: TextIOWrapper, transaction_id: str, expec
         model_response_data = event.get('model_response')
         output_text_data = event.get('output_text')
 
-        if tool_call_data and tool_call_data.get('tool_name') in ("propose_category", "get_transaction"):
-            actual_transaction_id = tool_call_data['tool_input']['transaction_id']
-            if (transaction_id != actual_transaction_id):
-                # Fix later: Too strict, will fail if it sees any other transaction lookup, regardless of which was used to for final catagorization purposes.
-                return _fail(f"Tool call to \"{tool_call_data.get('tool_name')}\" was for {actual_transaction_id} not {transaction_id}.")
 
-        if tool_call_data and tool_call_data.get('tool_name') == "propose_category":
-            seen["tool_call"] = True
-            if expected_category is None:
-                return _fail("An expected_category of \"None\" should never invoke a \"propose_category\" tool.")                
-            
-            else:
-                proposed_category = tool_call_data['tool_input']['category']
-                if (proposed_category != expected_category):
-                    return _fail(f"First tool call to \"propose_category\" resulted in {proposed_category} instead of {expected_category}")
-                
-                if (tool_call_data['tool_output'].get('error')):
-                    return _fail(f"First tool call to \"propose_category\" resulted in an error.")                    
+        if tool_call_data:
+            tool_name = tool_call_data.get('tool_name')
+            actual_transaction_id = tool_call_data['tool_input'].get("transaction_id")
+
+            if tool_name == "get_transaction":
+                if (transaction_id == actual_transaction_id):
+                    seen["lookup_tool_call"] = True
+
+            if tool_name == "propose_category":
+                if (transaction_id == actual_transaction_id):
+                    seen["proposal_tool_call"] = True
+
+                    if expected_category is None:
+                        return _fail("An expected_category of \"None\" should never invoke a \"propose_category\" tool.")                
+                    
+                    else:
+                        proposed_category = tool_call_data['tool_input']['category']
+                        if (proposed_category != expected_category):
+                            return _fail(f"First tool call to \"propose_category\" resulted in {proposed_category} instead of {expected_category}")
+                        
+                        if (tool_call_data['tool_output'].get('error')):
+                            return _fail(f"First tool call to \"propose_category\" resulted in an error.")                    
 
         if model_response_data and model_response_data.get('stop_reason') == "end_turn":
             seen['end_turn'] = True
@@ -48,14 +54,19 @@ def test_category_proposal(trace_file: TextIOWrapper, transaction_id: str, expec
         if output_text_data and output_text_data.get('text'):
             seen['final_output_text'] = True
 
+
     if not seen["end_turn"]:
         return _fail("No \"end_turn\" response from the model was received.")
 
     if not seen["final_output_text"]:
         return _fail("No final text output from the model was observed.")
 
-    if not seen["tool_call"] and expected_category is not None:
+    if not seen["lookup_tool_call"]:
+        return _fail(f"No lookup for transaction {transaction_id} occured.")
+
+    if not seen["proposal_tool_call"] and expected_category is not None:
         return _fail("No tool call made to \"propose_category\" when one was expected.")
+
     
     return _pass("All expected outputs observed.")
         
