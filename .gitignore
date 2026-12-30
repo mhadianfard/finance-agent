@@ -5,5 +5,5 @@ __pycache__/
 decisions.jsonl
 
 traces/*
-loop_practice.py
+practice/*
 

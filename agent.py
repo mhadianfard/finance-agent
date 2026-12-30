@@ -118,11 +118,13 @@ def main() -> None:
 
             # ask("Look up T-103. After you've read it, look up T-104. Are they related?") 
                                                     #edge-case #2: 2 transaction lookups over more calls
-            
-            ask("What category should T-103 be?", trace_file)   # happy path - categorize a similar transaction
             # ask("What category should T-105 be?") # edge-case #2 - categorize a refund transaction
+            
+
+            # ask("What category should T-103 be?", trace_file)   # happy path - categorize a similar transaction
+            ask("What category should T-106 be?", trace_file)   # edge-case #3 - unknown merchant
+
             # console.print_json(json.dumps(search_receipts("2026-11-05", delta_days=3, seller_keywords=["paper"])))
-            # ask("What category should T-106 be?")   # edge-case #3 - unknown merchant
 
         except Exception as e:
             console.print_exception()
@@ -137,6 +139,9 @@ def ask(question: str, trace_file: TextIOWrapper) -> str:
         RuntimeError: If the model doesn't finish within MAX_CALLS calls,
             or stops for a reason we don't handle.
     """
+    console.print(Markdown(f"**ASK:** {question}"))
+    print()
+
     messages = []
     model_settings = {
         "model": MODEL,
@@ -204,7 +209,7 @@ def ask(question: str, trace_file: TextIOWrapper) -> str:
                 tool_results = []
                 for block in response.content:
                     if block.type == "tool_use":
-                        call_start = datetime.now().isoformat()
+                        tool_call_start = datetime.now().isoformat()
                         if TOOLS.get(block.name):
                             try:
                                 missing = [a for a in TOOLS[block.name]["input_schema"]["required"] if a not in block.input.keys()]
@@ -220,7 +225,7 @@ def ask(question: str, trace_file: TextIOWrapper) -> str:
                                 console.print_exception()
                         else:
                             tool_result_content = {"error": f"Unknown tool: {block.name}"}
-                        call_end = datetime.now().isoformat()
+                        tool_call_end = datetime.now().isoformat()
 
                         tool_results.append({
                             "type": "tool_result",
@@ -230,8 +235,8 @@ def ask(question: str, trace_file: TextIOWrapper) -> str:
                         _write_jsonl(trace_file, {
                             "tool_called": {
                                 "call_number": call_number,
-                                "tool_start_timestamp": call_start,
-                                "tool_end_timestamp": call_end,
+                                "tool_start_timestamp": tool_call_start,
+                                "tool_end_timestamp": tool_call_end,
                                 "tool_use_id": block.id,
                                 "tool_name": block.name,
                                 "tool_input": block.input,
