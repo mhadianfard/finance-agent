@@ -12,6 +12,7 @@ from transactions import TRANSACTIONS
 from receipts import RECEIPTS
 
 
+IN_TEST_MODE = False;
 
 def get_transaction(transaction_id: str) -> dict[str, Any]:
     """get a transaction by its id"""
@@ -61,7 +62,12 @@ def propose_category(transaction_id: str, category: str, confidence: str, explan
     console.print(Markdown(f"**Proposed Category:** _{category}_"))
     console.print(Markdown(f"**Confidence:** _{confidence}_"))
     console.print(Markdown(f"**Reason:** _{explanation}_"))
-    answer = Prompt.ask("Approve?", choices=["y", "n"], default="n")
+    if not IN_TEST_MODE:
+        answer = Prompt.ask("Approve?", choices=["y", "n"], default="n")
+    else:
+        console.print(Markdown(f"Approve?  Y _(test mode)_"))
+        answer = "y"
+    
 
     decision = {
         "type": "transaction_category_proposal",
@@ -72,7 +78,8 @@ def propose_category(transaction_id: str, category: str, confidence: str, explan
         "explanation": explanation
     }
     if answer == "y":
-        console.print("Saving...", style="green")
+        if not IN_TEST_MODE: 
+            console.print("Saving...", style="green")
         response = {"status": "approved"}
     else:
         console.print("Rejected!", style="red")
@@ -80,9 +87,11 @@ def propose_category(transaction_id: str, category: str, confidence: str, explan
         response = {"status": "rejected", "rejection_reason":rejection_reason}
     console.print()
 
-    try:
-        with open("decisions.jsonl", "a") as file:
-            file.write(json.dumps(decision|response)+"\n")
-            return response
-    except OSError:
-        return {"status": "error", "error": "Your decision could not be saved. Do not retry. Tell the user."}
+    if not IN_TEST_MODE:
+        try:
+            with open("decisions.jsonl", "a") as file:
+                file.write(json.dumps(decision|response)+"\n")
+        except OSError:
+            return {"status": "error", "error": "Your decision could not be saved. Do not retry. Tell the user."}
+    
+    return response

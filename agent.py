@@ -102,34 +102,50 @@ TOOLS = {tool["function"].__name__: tool for tool in [
         "strict": True
     }
 ]}
+runs = 0
 client = anthropic.Anthropic()
 console = Console()
 
 def main() -> None:
     """Main entry point"""
+    # isolated_ask("What can you help me with?")     # no tool call
+    # isolated_ask("What was charge T-999 for?")     # missing transaction
+    # isolated_ask("What was charge T-103 for?")     # happy path - look up 1 transaction
+    # isolated_ask("Were T-103 and T-104 related?")  # edge-case #1 - look up 2 transactions at once
+
+    # isolated_ask("Look up T-103. After you've read it, look up T-104. Are they related?") 
+                                            #edge-case #2: 2 transaction lookups over more calls
+    # isolated_ask("What category should T-105 be?") # edge-case #2 - categorize a refund transaction
+    
+
+    # isolated_ask("What category should T-103 be?") # happy path - categorize a similar transaction
+    isolated_ask("What category should T-106 be?")   # edge-case #3 - unknown merchant
+
+    # console.print_json(json.dumps(search_receipts("2026-11-05", delta_days=3, seller_keywords=["paper"])))
+
+
+
+def isolated_ask(question: str) -> dict[str, Any]:
+    """Isolated runs of Ask, each in it's own trace file."""
+    global runs    
     ts = datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
+    trace_file_name = f"trace-r{runs + 1}-{ts}"
+    final_output = None
+
     os.makedirs("traces", exist_ok=True)
-    with open(f"traces/trace-{ts}.jsonl", "a") as trace_file:
+    with open(f"traces/{trace_file_name}.jsonl", "a") as trace_file:
         try:
-            # ask("What can you help me with?")     # no tool call
-            # ask("What was charge T-999 for?")     # missing transaction
-            # ask("What was charge T-103 for?")     # happy path - look up 1 transaction
-            # ask("Were T-103 and T-104 related?")  # edge-case #1 - look up 2 transactions at once
-
-            # ask("Look up T-103. After you've read it, look up T-104. Are they related?") 
-                                                    #edge-case #2: 2 transaction lookups over more calls
-            # ask("What category should T-105 be?") # edge-case #2 - categorize a refund transaction
-            
-
-            # ask("What category should T-103 be?", trace_file)   # happy path - categorize a similar transaction
-            ask("What category should T-106 be?", trace_file)   # edge-case #3 - unknown merchant
-
-            # console.print_json(json.dumps(search_receipts("2026-11-05", delta_days=3, seller_keywords=["paper"])))
-
+            final_output = ask(question, trace_file)
         except Exception as e:
             console.print_exception()
             _write_jsonl(trace_file, {"exception": str(e)})
+    runs += 1
+    console.print()
 
+    return {
+        "trace_file_name": trace_file_name,
+        "final_output": final_output
+    }
 
 
 def ask(question: str, trace_file: TextIOWrapper) -> str:
