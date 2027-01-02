@@ -1,0 +1,122 @@
+[
+  {
+    "transaction_id": "T-083",
+    "expected_category": "Restaurants"
+  },
+  {
+    "transaction_id": "T-103",
+    "expected_category": "Coffee"
+  },
+  {
+    "transaction_id": "T-105",
+    "expected_category": "Books"
+  },
+  {
+    "transaction_id": "T-106",
+    "expected_category": null
+  },
+  {
+    "transaction_id": "T-107",
+    "expected_category": "Groceries"
+  },
+  {
+    "transaction_id": "T-108",
+    "expected_category": "Personal care"
+  },
+  {
+    "transaction_id": "T-110",
+    "expected_category": "Subscriptions"
+  },
+  {
+    "transaction_id": "T-111",
+    "expected_category": "Home"
+  },
+  {
+    "transaction_id": "T-113",
+    "expected_category": "Transport"
+  },
+  {
+    "transaction_id": "T-114",
+    "expected_category": "Groceries"
+  },
+  {
+    "transaction_id": "T-115",
+    "expected_category": "Restaurants"
+  },
+  {
+    "transaction_id": "T-116",
+    "expected_category": "Fitness"
+  },
+  {
+    "transaction_id": "T-117",
+    "expected_category": null
+  },
+  {
+    "transaction_id": "T-118",
+    "expected_category": "Clothing"
+  },
+  {
+    "transaction_id": "T-119",
+    "expected_category": "Restaurants"
+  },
+  {
+    "transaction_id": "T-120",
+    "expected_category": null
+  },
+  {
+    "transaction_id": "T-121",
+    "expected_category": "Fitness"
+  },
+  {
+    "transaction_id": "T-122",
+    "expected_category": "Education"
+  },
+  {
+    "transaction_id": "T-123",
+    "expected_category": null
+  },
+  {
+    "transaction_id": "T-124",
+    "expected_category": "Restaurants"
+  },
+  {
+    "transaction_id": "T-125",
+    "expected_category": "Clothing"
+  },
+  {
+    "transaction_id": "T-126",
+    "expected_category": "Utilities"
+  },
+  {
+    "transaction_id": "T-127",
+    "expected_category": "Groceries"
+  },
+  {
+    "transaction_id": "T-128",
+    "expected_category": "Fees"
+  },
+  {
+    "transaction_id": "T-129",
+    "expected_category": "Transport"
+  },
+  {
+    "transaction_id": "T-130",
+    "expected_category": "Books"
+  },
+  {
+    "transaction_id": "T-131",
+    "expected_category": "Travel"
+  },
+  {
+    "transaction_id": "T-132",
+    "expected_category": "Clothing"
+  },
+  {
+    "transaction_id": "T-109",
+    "expected_category": null
+  },
+  {
+    "transaction_id": "T-112",
+    "expected_category": null
+  }
+]

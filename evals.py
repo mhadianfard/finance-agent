@@ -140,13 +140,10 @@ def run_evaluator_tests():
 def main():
     run_evaluator_tests()
     console.line()
-    category_tests = [
-        {"transaction_id": "T-083", "expected_category": "Restaurants"},
-        {"transaction_id": "T-103", "expected_category": "Coffee"},
-        {"transaction_id": "T-106", "expected_category": None},
-        {"transaction_id": "T-105", "expected_category": "Books"},
-    ]    
-    run_test_cases(test_category_proposal, category_tests)
+    with open("eval_cases.json", "r", encoding="utf-8") as eval_cases_file:
+        contents = eval_cases_file.read()    
+        tests = json.loads(contents)
+        run_test_cases(test_category_proposal, tests)
 
 if __name__ == "__main__":
     main()
