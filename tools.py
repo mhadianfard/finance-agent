@@ -13,19 +13,32 @@ from receipts import RECEIPTS
 
 
 IN_TEST_MODE = False;
+test_mode_settings = {
+    "subject_transaction_id": None
+}
 
 def get_transaction(transaction_id: str) -> dict[str, Any]:
-    """get a transaction by its id"""
+    """Get a transaction by its id. Will set category to None if transaction is subject in test mode."""
     transaction = TRANSACTIONS.get(transaction_id)
     if transaction is None:
         return {"error": f"No transaction with ID {transaction_id}"}
 
-    return {"id": transaction_id, **transaction}
+    return_object = {"id": transaction_id, **transaction}
+    if transaction_id == test_mode_settings["subject_transaction_id"]:
+        return_object["category"] = None
+
+    return return_object
 
 
 def find_similar_transactions(merchant_substring: str) -> list[dict[str, Any]]:
-    """Will return a list of transactions that contain the supplied merchant_substring in its merchant attribute"""
-    return [{"id": t_id, **t} for t_id, t in TRANSACTIONS.items() if merchant_substring.lower() in t["merchant"].lower()]
+    """Will return a list of transactions that contain the supplied merchant_substring in its merchant attribute. Will replace the category on the transaction (if any) that are the subject of a test."""
+    return_list = [{"id": t_id, **t} for t_id, t in TRANSACTIONS.items() if merchant_substring.lower() in t["merchant"].lower()]
+
+    if test_mode_settings["subject_transaction_id"]:
+        for subject in (t for t in return_list if t["id"] == test_mode_settings["subject_transaction_id"]):                                 
+            subject["category"] = None
+
+    return return_list
 
 
 def search_receipts(anchor_date: str, delta_days: int = 3, seller_keywords: list[str] | None = None) -> list[dict[str, Any]]:

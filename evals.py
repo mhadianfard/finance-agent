@@ -105,12 +105,15 @@ def _run_test(test_function: Callable, test_inputs: dict[str, Any], trace_file_n
 
 def run_test_cases(test_function: Callable, tests: list[dict[str, Any]]):
     tools.IN_TEST_MODE = True    
+
     total_tests = len(tests)
     total_passed = 0
     for test in tests:
+        tools.test_mode_settings["subject_transaction_id"] = test['transaction_id']
         trace_file_name = agent.isolated_ask(f"Categorize {test['transaction_id']}").get("trace_file_name")
         result = _run_test(test_function, test, trace_file_name)
         total_passed += (1 if result["passed"] else 0)
+        tools.test_mode_settings["subject_transaction_id"] = None
 
     console.print()
     console.rule()
@@ -121,6 +124,7 @@ def run_test_cases(test_function: Callable, tests: list[dict[str, Any]]):
 
 
 def run_evaluator_tests():
+    console.print("Running static evaluator tests...\nExpect P,F,F,P,F", style="grey37")
     category_tests = [
         {"trace-2026-12-29-20-26-42": {"transaction_id": "T-103", "expected_category": "Coffee"}},        # Test should pass
         {"trace-2026-12-29-20-26-42": {"transaction_id": "T-103", "expected_category": "Restaurants"}},   # Test should fail
@@ -133,8 +137,11 @@ def run_evaluator_tests():
             _run_test(test_category_proposal, test_inputs, trace_file_name)
 
 
-def main():    
+def main():
+    run_evaluator_tests()
+    console.line()
     category_tests = [
+        {"transaction_id": "T-083", "expected_category": "Restaurants"},
         {"transaction_id": "T-103", "expected_category": "Coffee"},
         {"transaction_id": "T-106", "expected_category": None},
         {"transaction_id": "T-105", "expected_category": "Books"},
